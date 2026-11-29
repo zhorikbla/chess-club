@@ -62,13 +62,109 @@
 
 Spring MVC создает объект из JSON благодаря `@RequestBody`, затем видит `@Valid` и запускает Bean Validation. Например, пустой `fullName` не проходит `@NotBlank`, рейтинг ниже нуля — `@Min(0)`. Ошибка приводит к HTTP 400 и обрабатывается `ApiExceptionHandler`; сервис не должен записать такой запрос.
 
-## Перечень для защиты на конкретных файлах
+## Справочник аннотаций, которые реально есть в исходниках
 
-- `ChessClubBackendApplication.java`: `@SpringBootApplication`.
-- `controller/*.java`: `@RestController`, `@RequestMapping`, HTTP-маппинги, `@PathVariable`, `@RequestParam`, `@RequestBody`, `@AuthenticationPrincipal`.
-- `service/*.java`: `@Service`, `@Transactional`.
-- `repository/*.java`: Spring Data repository интерфейсы, `@Query`, `@Param` там, где запрос задан вручную.
-- `domain/*Entity.java`: `@Entity`, JPA-отображение и связи.
-- `dto/*Request.java`: `@NotNull`, `@NotBlank`, `@Size`, `@Min`, `@Max`, `@Email`.
-- `ApiExceptionHandler.java`: `@RestControllerAdvice`, `@ExceptionHandler`.
-- `SecurityConfig.java`: `@Configuration`, `@Bean`, которые строят `SecurityFilterChain`.
+Ниже перечислены аннотации из `backend/src/main/java` и `backend/src/test/java`. Части аннотаций имеют много применений: таблица объясняет смысл, а не повторяет одну строку на каждое место.
+
+### Запуск и Spring beans
+
+| Аннотация | Где в проекте | Что означает |
+|---|---|---|
+| `@SpringBootApplication` | `ChessClubBackendApplication` | Главная метка приложения: включает Boot-конфигурацию, автоконфигурацию и поиск компонентов от пакета `ru.mirea.chessclub`. |
+| `@Configuration` | `SecurityConfig`, `CorsConfig`, `PasswordConfig`, `OpenApiConfig` | Класс содержит настройки, которые Spring обрабатывает при сборке контекста. |
+| `@Bean` | `SecurityConfig`, `CorsConfig`, `PasswordConfig` | Регистрирует объект, возвращённый методом, как bean. Например, `PasswordConfig` создаёт `BCryptPasswordEncoder`; `SecurityConfig` собирает `SecurityFilterChain`. |
+| `@Component` | JWT/correlation filters, `SecurityErrorWriter`, `AdminBootstrap` | Делает обычный класс Spring-компонентом. `@Service` и `@RestController` — специализированные разновидности компонентов. |
+| `@Service` | `*Service` | Регистрирует bean бизнес-слоя. Spring может обернуть его proxy для `@Transactional`. |
+| `@RestController` | `*Controller` | Регистрирует HTTP-контроллер. Возвращаемые DTO отправляются как тело ответа, обычно JSON. Это сочетание `@Controller` + `@ResponseBody`. |
+| `@Value` | `AuthService`, `JwtService`, `CorsConfig`, `AdminBootstrap` | Подставляет значение настройки из `Environment`/`application.yml`/окружения. Например, секрет JWT берётся из `app.jwt.secret-base64`, а не зашит в метод. |
+| `@Autowired` | тестовые классы | Просит Spring внедрить bean. В приложении в основном используется constructor injection без этой аннотации: у класса один конструктор, Spring автоматически передаёт аргументы. |
+| `@Override` | `main`, фильтры, `ApplicationRunner` | Аннотация компилятора Java: проверяет, что метод действительно переопределяет метод родителя/интерфейса. Spring её не обрабатывает. |
+
+**Чего у нас нет:** прикладные репозитории не помечены `@Repository`. Spring Data всё равно создаёт их beans, потому что интерфейсы расширяют `JpaRepository` и находятся в области сканирования. Не путай название пакета `repository` с обязательной аннотацией.
+
+### HTTP-маршруты и обработка параметров
+
+| Аннотация | Где/что делает |
+|---|---|
+| `@RequestMapping` | На классе задаёт общий prefix. Например, `RegistrationController` начинается с `/api/registrations`; путь метода добавляется к нему. |
+| `@GetMapping` | Метод читает данные (`GET`). Например, получить страницу заявок или журнал аудита. |
+| `@PostMapping` | Метод создаёт/запускает действие (`POST`): login, новая заявка, импорт. |
+| `@PutMapping` | Полное обновление данных существующего ресурса/заметки. |
+| `@PatchMapping` | Частичное действие: смена статуса или архивация. |
+| `@DeleteMapping` | Удаление либо предусмотренное API архивирование. В нашем API `DELETE /registrations/{id}` архивирует, а `/permanent` удаляет окончательно. |
+| `@PathVariable` | Берёт значение из части пути, например UUID из `/api/registrations/{publicId}`. |
+| `@RequestParam` | Берёт query-параметр после `?`, например `?status=PENDING&page=0`. |
+| `@RequestBody` | Jackson читает JSON-тело запроса и создаёт DTO (`RegistrationCreateRequest`). |
+| `@AuthenticationPrincipal` | Передаёт в аргумент уже установленного Spring Security пользователя из `SecurityContext`; пользователь не должен присылать свой `userId` как доверенное значение. |
+| `@ResponseStatus` | Задаёт конкретный HTTP-статус при успехе: например `201 CREATED` или `204 NO_CONTENT`. |
+| `@PageableDefault` | Задаёт страницу/размер/сортировку по умолчанию для аргумента `Pageable`; клиент может передать свои поддерживаемые параметры. |
+
+В примере `@PostMapping` на `RegistrationController.createRegistration` методовый маршрут выбирает обработчик, `@RequestBody` создаёт DTO, `@Valid` проверяет его, `@AuthenticationPrincipal` даёт текущего игрока, а `@ResponseStatus(CREATED)` возвращает 201.
+
+### Bean Validation на DTO
+
+Эти ограничения проверяются, когда Spring MVC видит `@Valid` на `@RequestBody`. Они проверяют входные данные до бизнес-логики.
+
+| Аннотация | Смысл и пример |
+|---|---|
+| `@Valid` | Запускает проверку ограничений объекта DTO; сама по себе не является ограничением. |
+| `@NotNull` | Значение должно быть не `null`; подходит UUID, enum, числа и Boolean. |
+| `@NotBlank` | Строка должна быть не `null`, не пустой и не состоять только из пробелов. |
+| `@NotEmpty` | Строка/коллекция должны быть не `null` и не пустыми; коллекция ролей пользователя и набор UUID для массовой операции. |
+| `@Size(min, max)` | Ограничивает длину строки или размер коллекции: пароль 12–128 символов, тег до 40. Сам по себе не запрещает `null`. |
+| `@Email` | Проверяет, что строка похожа на email; это базовая проверка формата, а не подтверждение существования адреса. |
+| `@Min(n)` | Число должно быть не меньше `n`; например, минимальный рейтинг турнира. |
+| `@Max(n)` | Число должно быть не больше `n`; например, максимум мест/рейтинга турнира. |
+| `@PositiveOrZero` | Число должно быть `>= 0`; используется для версии заявки в update DTO. |
+
+Если проверка не прошла, Spring не вызывает метод контроллера с невалидным объектом: возвращается HTTP 400, а `ApiExceptionHandler` формирует единый JSON ошибки.
+
+### JPA, Spring Data и транзакции
+
+| Аннотация | Смысл в нашем backend |
+|---|---|
+| `@Entity` | Класс является persistent entity — объектом, который Hibernate сопоставляет со строками таблицы. Пример: `RegistrationEntity`. |
+| `@Table(name = ...)` | Явно задаёт таблицу, например `registrations` или `users`. |
+| `@Id` | Отмечает первичный ключ entity. |
+| `@GeneratedValue` | Говорит JPA, что внутренний ID генерируется стратегией базы/ORM. |
+| `@Column` | Связывает поле с колонкой и/или настраивает `name`, `nullable`, длину, уникальность. |
+| `@ManyToOne` | У заявки много записей могут ссылаться на одного пользователя/турнир; связь обычно хранится внешним ключом в `registrations`. |
+| `@JoinColumn` | Указывает FK-колонку связи, например `user_id` или `tournament_id`; также используется для коллекций в join-таблице. |
+| `@Enumerated(EnumType.STRING)` | Хранит enum словом (`PENDING`, `ADMIN`), а не номером позиции. Перестановка констант тогда не ломает смысл сохранённых данных. |
+| `@ElementCollection` | Сохраняет простые значения, например `Set<String>` тегов или роли enum, в отдельную связанную таблицу; сами элементы отдельными entity не становятся. |
+| `@CollectionTable` | Задаёт имя таблицы и FK для `@ElementCollection`, например `registration_tags`/`user_roles`. |
+| `@Version` | Поле оптимистической блокировки. Hibernate сравнивает версию при update и обнаруживает, если заявку успели изменить параллельно. |
+| `@PrePersist` | JPA lifecycle callback перед первым `INSERT`; в entity проекта задаёт UUID/код/дату, если они ещё не заданы. |
+| `@PreUpdate` | Lifecycle callback перед `UPDATE`; например, обновляет `updatedAt`. |
+| `@Query` | Задаёт JPQL для нестандартного метода репозитория. JPQL использует имена entity/полей Java, Hibernate переводит его в SQL. |
+| `@Param` | Связывает аргумент метода с именованным `:parameter` в `@Query`. Значение связывается как параметр, а не конкатенируется в SQL. |
+| `@Lock` | Задаёт блокировку строки для запроса. `RefreshSessionRepository.findByTokenHashForUpdate` использует `PESSIMISTIC_WRITE`, чтобы сериализовать конкурирующее обновление refresh-сессии. |
+| `@Transactional` | Просит Spring обернуть вызов транзакцией. На сервисных write-методах связывает чтения/изменения/аудит; `readOnly = true` отмечает читающий сценарий. |
+
+`@Transactional` использует Spring proxy: контроллер вызывает bean сервиса, proxy начинает транзакцию, вызывает метод, затем фиксирует её при успехе или откатывает при runtime-ошибке. Внутренний вызов метода того же объекта через `this` может обойти proxy.
+
+### Ошибки и API-документация
+
+| Аннотация | Смысл |
+|---|---|
+| `@RestControllerAdvice` | Глобальный обработчик ошибок MVC; `ApiExceptionHandler` переводит исключения в единый JSON. |
+| `@ExceptionHandler(SomeException.class)` | Говорит, какой метод обрабатывает данный тип исключения. В проекте есть обработчики валидации, 404/409, конфликта версий, ограничений БД и непредвиденных ошибок. |
+| `@SecurityRequirement(name = "bearerAuth")` | Метка OpenAPI/Swagger: показывает, что endpoint использует bearer JWT. Она **не** проверяет токен в runtime; реальные права задаются в `SecurityConfig`. |
+| `@OpenAPIDefinition` | Задаёт общие сведения о документации API. |
+| `@Info` | Вложенная метаинформация OpenAPI: заголовок, версия, описание. |
+| `@SecurityScheme` | Описывает Swagger-схему bearer JWT, чтобы Swagger UI мог отправлять токен. Это описание для API-документации, не реализация JWT. |
+
+### Аннотации в тестах
+
+| Аннотация | В нашем тесте |
+|---|---|
+| `@Test` | JUnit должен выполнить этот метод как отдельную проверку. |
+| `@SpringBootTest` | Запускает полный Spring `ApplicationContext`, чтобы проверить, собирается ли backend. По умолчанию тест не обязан поднимать сетевой сервер. |
+| `@DataJpaTest` | Поднимает JPA/repository-срез с тестовой базой, а не все HTTP/security слои. |
+| `@ActiveProfiles("test")` | Включает `application-test.yml`, поэтому тесты используют H2, а не локальный PostgreSQL. |
+| `@ExtendWith(MockitoExtension.class)` | Подключает расширение Mockito к JUnit 5, чтобы готовить моки и `@InjectMocks`. |
+| `@Mock` | Создаёт подмену зависимости без реального обращения к ней. |
+| `@InjectMocks` | Создаёт тестируемый сервис и передаёт ему отмеченные `@Mock`-зависимости. |
+| `@Autowired` | В Spring-тестах получает настоящие bean из поднятого тестового контекста, например repository или `ApplicationContext`. |
+
+Mockito-аннотации не создают Spring beans: это тестовые подмены, их заполняет Mockito. `@Autowired` наоборот получает настоящий тестовый bean из Spring.
