@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:chessclub;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+app:
+  cors:
+    allowed-origin: http://localhost:5173
+  jwt:
+    secret-base64: bXktdGVzdC1zZWNyZXQta2V5LTAxMjM0NTY3ODkwMTIzNDU2Nzg=
+    issuer: chess-club-test
+    access-minutes: 15
+    refresh-days: 14
+  bootstrap:
+    email: admin-test@example.org
+    name: Test Admin
+    password: TestTemporaryPass123!

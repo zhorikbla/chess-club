@@ -6,6 +6,9 @@ target/
 exports/
 *.log
 .env
+*.class
+node_modules/
+frontend/dist/
 .reference/
 full-tz/
 src/main/resources/database.properties
