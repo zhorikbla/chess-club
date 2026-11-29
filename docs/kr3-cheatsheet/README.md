@@ -25,12 +25,16 @@
 
 Авторизованные пользовательские сценарии (вход, создание заявки и CRUD из UI) в этой проверке отдельно не проходились; проверены production-сборка, запуск Compose, доступность статики и health endpoint. Поэтому не называем каждый пользовательский сценарий вручную подтвержденным.
 
-## Карта тем лекций
+## С чего начать
+
+Сначала прочитай [00 — как собран именно наш проект: слои, Bean, JPA и один запрос от React до БД](00_our_project_map_beans_jpa.md). Там термины объяснены через конкретные классы `RegistrationController`, `RegistrationService`, `RegistrationRepository` и `RegistrationEntity`.
+
+После этого используй подробные файлы по темам:
 
 1. [Web, Spring Core и Spring Boot](01_web_spring_core_boot.md)
 2. [Spring MVC, REST, DTO, валидация и ошибки](02_mvc_rest_validation.md)
 3. [JPA, репозитории, транзакции и миграции](03_jpa_transactions.md)
-4. [HTML/React, REST-клиент и полный проход данных](04_react_http_flow.md)
+4. [React, REST-клиент, аудит и полный путь данных](04_react_http_flow.md)
 5. [Аннотации Spring: кто их обрабатывает и как](05a_annotations_in_project.md)
 6. [Spring Security, роли и JWT](05_security_jwt.md)
 7. [Тестирование и что осталось](06_testing_and_status.md)
