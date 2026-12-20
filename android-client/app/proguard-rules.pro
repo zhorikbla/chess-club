@@ -1,0 +1,3 @@
+-keep class ru.mirea.chessclub.android.model.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*

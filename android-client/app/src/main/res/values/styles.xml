@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.ChessClub" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#9F2630</item>
+        <item name="colorPrimaryVariant">#761B23</item>
+        <item name="colorSecondary">#59636E</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F7F6F3</item>
+        <item name="android:navigationBarColor">#F7F6F3</item>
+        <item name="android:colorAccent">#9F2630</item>
+    </style>
+</resources>

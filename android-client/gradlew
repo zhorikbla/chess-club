@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+set -eu
+VERSION=8.13
+CHECKSUM=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+GRADLE_HOME_DIR="${GRADLE_USER_HOME:-${HOME}/.gradle}/chess-club-bootstrap"
+GRADLE_DIR="$GRADLE_HOME_DIR/gradle-$VERSION"
+if [ ! -x "$GRADLE_DIR/bin/gradle" ]; then
+  mkdir -p "$GRADLE_HOME_DIR"
+  ARCHIVE="$GRADLE_HOME_DIR/gradle-$VERSION-bin.zip"
+  curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip" -o "$ARCHIVE"
+  ACTUAL=$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')
+  if [ "$ACTUAL" != "$CHECKSUM" ]; then
+    rm -f "$ARCHIVE"
+    echo "Gradle distribution checksum mismatch" >&2
+    exit 1
+  fi
+  unzip -q -o "$ARCHIVE" -d "$GRADLE_HOME_DIR"
+  rm -f "$ARCHIVE"
+fi
+exec "$GRADLE_DIR/bin/gradle" "$@"
